@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Happy Birthday</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      background-color: #050102;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
+
+    .controls {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      z-index: 20;
+      opacity: 0.45;
+      transition: opacity 0.3s ease;
+    }
+
+    .controls:hover {
+      opacity: 1;
+    }
+
+    .btn {
+      background: rgba(110, 20, 35, 0.42);
+      color: #f3c6cd;
+      border: 1px solid rgba(177, 18, 38, 0.55);
+      padding: 7px 13px;
+      border-radius: 20px;
+      font-size: 12px;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      transition: background 0.2s, transform 0.2s;
+    }
+
+    .btn:hover {
+      background: rgba(177, 18, 38, 0.68);
+      transform: translateY(-1px);
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="scene"></canvas>
+
+  <div class="controls">
+    <label class="btn" for="photoInput">Add Photos</label>
+    <input type="file" id="photoInput" accept="image/*" multiple>
+    <label class="btn" for="songInput">Add Song</label>
+    <input type="file" id="songInput" accept="audio/*">
+    <button class="btn" id="nextPhotoBtn" style="display:none;">Next Photo</button>
+    <button class="btn" id="replayBtn">Replay</button>
+  </div>
+
+  <script>
+    // =====================================================================
+    //  CUSTOMIZE THESE BEFORE DEPLOYING ON VERCEL
+    // =====================================================================
+    const DEFAULT_PHOTOS = [
+      // "photo1.jpg",
+      // "photo2.jpg",
+      // "photo3.jpg"
+    ];
+    const DEFAULT_SONG = ""; // e.g., "song.mp3" (leave "" for built-in music box tune)
+
+    const BIRTHDAY_BANNER = "HAPPY BIRTHDAY!";
+    const WISH_TEXT = "Make a wish... then HOLD [SPACE] to blow the candles!";
+    const RELEASE_TEXT = "Candles out! RELEASE [SPACE] to celebrate!";
+    const HOLD_SECONDS_TO_BLOW = 2.2;
+    const PHOTO_SLIDE_SECONDS = 5.0;
+    // =====================================================================
+
+    const canvas = document.getElementById('scene');
+    const ctx = canvas.getContext('2d');
+    const photoInput = document.getElementById('photoInput');
+    const songInput = document.getElementById('songInput');
+    const nextPhotoBtn = document.getElementById('nextPhotoBtn');
+    const replayBtn = document.getElementById('replayBtn');
+
+    const phrases = [
+      "I love you", "Te amo", "Te quiero", "Je t'aime", "Ich liebe dich",
+      "Ti amo", "Eu te amo", "Я тебя люблю", "Kocham cię", "Volim te",
+      "Ljubim te", "Miluji tě", "Ľúbim ťa", "Szeretlek", "Te iubesc",
+      "Обичам те", "Те сакам", "Я цябе кахаю", "Я тебе кохаю", "Σ' αγαπώ",
+      "Jeg elsker dig", "Jeg elsker deg", "Jag älskar dig", "Minä rakastan sinua",
+      "Ma armastan sind", "Es tevi mīlu", "Aš tave myliu", "Ég elska þig",
+      "Tá grá agam duit", "Dw i'n dy garu di", "Tha gaol agam ort",
+      "Maite zaitut", "T'estimo", "Quérote", "Ek is lief vir jou",
+      "Ik hou van jou", "Ech hunn dech gär", "Inħobbok", "Të dua",
+      "მიყვარხარ", "Ես քեզ սիրում եմ", "Mən səni sevirəm",
+      "मैं तुमसे प्यार करता हूँ", "मी तुझ्यावर प्रेम करतो", "আমি তোমাকে ভালোবাসি",
+      "ਮੈਂ ਤੈਨੂੰ ਪਿਆਰ ਕਰਦਾ ਹਾਂ", "હું તને પ્રેમ કરું છું", "म तिमीलाई माया गर्छु",
+      "நான் உன்னை காதலிக்கிறேன்", "నేను నిన్ను ప్రేమిస్తున్నాను",
+      "ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ", "ഞാൻ നിന്നെ സ്നേഹിക്കുന്നു",
+      "ମୁଁ ତୁମକୁ ଭଲ ପାଏ", "মই তোমাক ভাল পাওঁ", "میں تم سے پیار کرتا ہوں",
+      "زه تا سره مینه لرم", "مں تہانوں پیار کردا ہاں", "මම ඔයාට ආදරෙයි",
+      "އަހަރެން ތިބާ ދެކެ ލޯބިވޭ", "ང་ཁྱོད་ལ་དགའ་པོ་ཡོད",
+      "我爱你", "我愛你", "愛してる", "사랑해", "사랑해요",
+      "Anh yêu em", "Em yêu anh", "ฉันรักคุณ", "ผมรักคุณ",
+      "ຂ້ອຍຮັກເຈົ້າ", "ខ្ញុំស្រលាញ់អ្នក", "ချစ်တယ်", "Aku cinta kamu",
+      "Saya cinta awak", "Mahal kita", "Iniibig kita", "Gihigugma tika",
+      "Ay-ayaten ka", "Kaluguran daka", "Би чамд хайртай",
+      "أحبك", "بحبك", "دوستت دارم", "Seni seviyorum", "Ez ji te hez dikim",
+      "אני אוהב אותך", "אני אוהבת אותך", "Мен сені жақсы көремін",
+      "Men seni sevaman", "Мен сени сүйөм", "Men seni söýýärin",
+      "Ман туро дӯст медорам",
+      "Nakupenda", "Ngiyakuthanda", "Ndiyakuthanda", "Ke a go rata",
+      "Ke a u rata", "Ndinokuda", "Ndimakukonda", "Ndagukunda",
+      "Nkwagala", "Nalingi yo", "Mo nifẹ rẹ", "Ina son ki",
+      "Hụrụ m gị n'anya", "Waan ku jeclahay", "እወድሻለሁ", "እወድሃለሁ",
+      "አፈቅርሃለሁ", "Tiako ianao", "Kea u rata", "Ngiyakutsandza",
+      "Aloha wau iā ʻoe", "Aroha ahau ki a koe", "Ou te alofa ia te oe",
+      "ʻOku ou ʻofa kiate koe", "Au domoni iko", "Mi amas vin"
+    ];
+
+    const shortPhrases = [
+      "أحبك", "我爱你", "사랑해", "Të dua", "Ti amo", "Te amo", "愛してる",
+      "بحبك", "ချစ်တယ်", "Volim te", "Ljubim te", "Te iubesc", "Quérote"
+    ];
+
+    // ---------------------------------------------------------------------
+    //  MEDIA & AUDIO SETUP
+    // ---------------------------------------------------------------------
+    let photos = [];
+    let currentPhotoIdx = 0;
+    let prevPhotoIdx = -1;
+    let photoCrossfade = 1.0;
+    let slideTimer = 0;
+
+    let customAudio = null;
+    let audioCtx = null;
+    let isPlayingSynth = false;
+    let synthLoopTimeout = null;
+
+    if (DEFAULT_SONG) {
+      customAudio = new Audio(DEFAULT_SONG);
+      customAudio.loop = true;
+    }
+
+    function loadImageSrc(src) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = src;
+      });
+    }
+
+    async function initDefaultPhotos() {
+      for (const src of DEFAULT_PHOTOS) {
+        const img = await loadImageSrc(src);
+        if (img) photos.push(img);
+      }
+      updateNextBtnVisibility();
+    }
+    initDefaultPhotos();
+
+    function updateNextBtnVisibility() {
+      nextPhotoBtn.style.display = photos.length > 1 ? "inline-block" : "none";
+    }
+
+    photoInput.addEventListener('change', (e) => {
+      const files = Array.from(e.target.files);
+      if (!files.length) return;
+      photos = [];
+      currentPhotoIdx = 0;
+      prevPhotoIdx = -1;
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            photos.push(img);
+            updateNextBtnVisibility();
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    });
+
+    songInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      stopMusic();
+      const url = URL.createObjectURL(file);
+      customAudio = new Audio(url);
+      customAudio.loop = true;
+      if (state === 'celebrate') startMusic();
+    });
+
+    nextPhotoBtn.addEventListener('click', () => {
+      if (photos.length > 1) advancePhoto();
+    });
+
+    function advancePhoto() {
+      prevPhotoIdx = currentPhotoIdx;
+      currentPhotoIdx = (currentPhotoIdx + 1) % photos.length;
+      photoCrossfade = 0.0;
+      slideTimer = 0.0;
+    }
+
+    function playSynthBirthdaySong() {
+      if (isPlayingSynth) return;
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!audioCtx) audioCtx = new AudioContext();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      isPlayingSynth = true;
+      const melody = [
+        [261.63, 0.75], [261.63, 0.25], [293.66, 1.0], [261.63, 1.0], [349.23, 1.0], [329.63, 2.0],
+        [261.63, 0.75], [261.63, 0.25], [293.66, 1.0], [261.63, 1.0], [392.00, 1.0], [349.23, 2.0],
+        [261.63, 0.75], [261.63, 0.25], [523.25, 1.0], [440.00, 1.0], [349.23, 1.0], [329.63, 1.0], [293.66, 2.0],
+        [466.16, 0.75], [466.16, 0.25], [440.00, 1.0], [349.23, 1.0], [392.00, 1.0], [349.23, 2.5]
+      ];
+      const beatSec = 0.42;
+
+      function scheduleLoop() {
+        if (!isPlayingSynth) return;
+        let t = audioCtx.currentTime + 0.05;
+        melody.forEach(([freq, beats]) => {
+          const dur = beats * beatSec;
+          const osc = audioCtx.createOscillator();
+          const overtone = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t);
+
+          overtone.type = 'triangle';
+          overtone.frequency.setValueAtTime(freq * 2, t);
+
+          const overtoneGain = audioCtx.createGain();
+          overtoneGain.gain.setValueAtTime(0.18, t);
+
+          gain.gain.setValueAtTime(0.001, t);
+          gain.gain.linearRampToValueAtTime(0.22, t + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0008, t + dur * 0.96);
+
+          osc.connect(gain);
+          overtone.connect(overtoneGain);
+          overtoneGain.connect(gain);
+          gain.connect(audioCtx.destination);
+
+          osc.start(t);
+          overtone.start(t);
+          osc.stop(t + dur);
+          overtone.stop(t + dur);
+
+          t += dur;
+        });
+
+        const totalMs = melody.reduce((acc, [, b]) => acc + b * beatSec * 1000, 0) + 400;
+        synthLoopTimeout = setTimeout(scheduleLoop, totalMs);
+      }
+
+      scheduleLoop();
+    }
+
+    function startMusic() {
+      if (customAudio) {
+        customAudio.currentTime = 0;
+        customAudio.play().catch(() => playSynthBirthdaySong());
+      } else {
+        playSynthBirthdaySong();
+      }
+    }
+
+    function stopMusic() {
+      if (customAudio) {
+        customAudio.pause();
+        customAudio.currentTime = 0;
+      }
+      isPlayingSynth = false;
+      if (synthLoopTimeout) clearTimeout(synthLoopTimeout);
+    }
+
+    // ---------------------------------------------------------------------
+    //  SHARP, PROMINENT HEART GEOMETRY
+    // ---------------------------------------------------------------------
+    // Sharper V-point (exponent 0.66) + deeper top cleft + sleeker side taper
+    function heartYBounds(sx) {
+      const absX = Math.abs(sx);
+      const lowerY = -1.26 + 1.48 * Math.pow(absX, 0.66);
+      const upperY = 0.36 + 0.72 * Math.sqrt(Math.max(0, 1 - Math.pow(2 * absX - 1, 2))) - 0.14 * absX;
+      return { lowerY, upperY };
+    }
+
+    function isInsideHeart(nx, ny) {
+      const sx = nx * 1.15;
+      const sy = ny + 0.10;
+      if (Math.abs(sx) > 1.0) return false;
+      const { lowerY, upperY } = heartYBounds(sx);
+      return sy >= lowerY && sy <= upperY;
+    }
+
+    function traceSharpHeartPath(ctx, centerX, centerY, scale) {
+      ctx.beginPath();
+      const steps = 220;
+
+      // Right upper lobe (deep cleft -> right shoulder)
+      for (let i = 0; i <= steps; i++) {
+        const sx = i / steps;
+        const px = centerX + (sx / 1.15) * scale;
+        const { upperY } = heartYBounds(sx);
+        const ny = upperY - 0.10;
+        const py = centerY - ny * scale;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+
+      // Right lower edge (right shoulder -> sharp V-point tip)
+      for (let i = steps; i >= 0; i--) {
+        const sx = i / steps;
+        const px = centerX + (sx / 1.15) * scale;
+        const { lowerY } = heartYBounds(sx);
+        const ny = lowerY - 0.10;
+        ctx.lineTo(px, centerY - ny * scale);
+      }
+
+      // Left lower edge (sharp V-point tip -> left shoulder)
+      for (let i = 1; i <= steps; i++) {
+        const sx = i / steps;
+        const px = centerX - (sx / 1.15) * scale;
+        const { lowerY } = heartYBounds(sx);
+        const ny = lowerY - 0.10;
+        ctx.lineTo(px, centerY - ny * scale);
+      }
+
+      // Left upper lobe (left shoulder -> deep cleft)
+      for (let i = steps; i >= 0; i--) {
+        const sx = i / steps;
+        const px = centerX - (sx / 1.15) * scale;
+        const { upperY } = heartYBounds(sx);
+        const ny = upperY - 0.10;
+        ctx.lineTo(px, centerY - ny * scale);
+      }
+
+      ctx.closePath();
+    }
+
+    // ---------------------------------------------------------------------
+    //  JUSTIFIED EDGE-TO-EDGE LAYOUT BUILDER (ELIMINATES RIGHT-SIDE GAPS)
+    // ---------------------------------------------------------------------
+    let width, height, dpr;
+    let items = [];
+    let heartRevealStart = null;
+
+    const STAGGER_DELAY = 24;
+    const FADE_DURATION = 340;
+
+    function buildHeartLayout() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      items = [];
+
+      const scale = Math.min(width, height) * 0.40;
+      const centerX = width / 2;
+      const centerY = height / 2 - scale * 0.10;
+      const lineHeight = Math.max(13, Math.floor(scale / 25));
+      const fontSize = Math.max(10, Math.floor(lineHeight * 0.72));
+      const minGap = fontSize * 0.55;
+
+      ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      let phraseIndex = 0;
+
+      for (let py = centerY - scale * 1.12; py <= centerY + scale * 1.42; py += lineHeight) {
+        const ny = -(py - centerY) / scale;
+        let currentSegments = [];
+        let inSegment = false;
+        let segStart = 0;
+
+        for (let px = centerX - scale * 1.05; px <= centerX + scale * 1.05; px += 0.5) {
+          const nx = (px - centerX) / scale;
+          const inside = isInsideHeart(nx, ny);
+          if (inside && !inSegment) {
+            inSegment = true;
+            segStart = px;
+          } else if (!inside && inSegment) {
+            inSegment = false;
+            currentSegments.push({ start: segStart, end: px });
+          }
+        }
+
+        currentSegments.forEach(seg => {
+          const segWidth = seg.end - seg.start;
+          const rowWords = [];
+          let usedWidth = 0;
+
+          // 1. Collect as many phrases as fit inside [seg.start, seg.end]
+          while (true) {
+            const text = phrases[phraseIndex % phrases.length];
+            const textWidth = ctx.measureText(text).width;
+            const needed = rowWords.length === 0 ? textWidth : usedWidth + minGap + textWidth;
+
+            if (needed <= segWidth) {
+              rowWords.push({ text, width: textWidth });
+              usedWidth = needed;
+              phraseIndex++;
+            } else {
+              // Search for a shorter phrase that fits the remaining space on the right
+              let foundShort = false;
+              for (let offset = 1; offset <= 35; offset++) {
+                const altText = phrases[(phraseIndex + offset) % phrases.length];
+                const altWidth = ctx.measureText(altText).width;
+                const altNeeded = rowWords.length === 0 ? altWidth : usedWidth + minGap + altWidth;
+                if (altNeeded <= segWidth) {
+                  rowWords.push({ text: altText, width: altWidth });
+                  usedWidth = altNeeded;
+                  phraseIndex += offset + 1;
+                  foundShort = true;
+                  break;
+                }
+              }
+
+              // Extra check against ultra-compact phrases so narrow edges fill completely
+              if (!foundShort) {
+                for (let sIdx = 0; sIdx < shortPhrases.length; sIdx++) {
+                  const sText = shortPhrases[(phraseIndex + sIdx) % shortPhrases.length];
+                  const sWidth = ctx.measureText(sText).width;
+                  const sNeeded = rowWords.length === 0 ? sWidth : usedWidth + minGap + sWidth;
+                  if (sNeeded <= segWidth) {
+                    rowWords.push({ text: sText, width: sWidth });
+                    usedWidth = sNeeded;
+                    phraseIndex++;
+                    foundShort = true;
+                    break;
+                  }
+                }
+              }
+
+              if (!foundShort) break;
+            }
+          }
+
+          // 2. Justify words edge-to-edge so the right edge hugs the heart curve cleanly!
+          if (rowWords.length > 1) {
+            const totalTextWidth = rowWords.reduce((sum, w) => sum + w.width, 0);
+            const leftover = segWidth - totalTextWidth;
+            // Distribute leftover space evenly between words (capped so wide rows don't over-stretch)
+            const dynamicGap = Math.min(fontSize * 1.45, leftover / (rowWords.length - 1));
+            const actualRowWidth = totalTextWidth + dynamicGap * (rowWords.length - 1);
+            let cursorX = seg.start + (segWidth - actualRowWidth) / 2;
+
+            rowWords.forEach(w => {
+              items.push({
+                text: w.text,
+                x: cursorX,
+                y: py,
+                width: w.width,
+                fontSize,
+                tone: Math.random()
+              });
+              cursorX += w.width + dynamicGap;
+            });
+          } else if (rowWords.length === 1) {
+            // Center single words on narrow tips/lobes
+            const w = rowWords[0];
+            items.push({
+              text: w.text,
+              x: seg.start + (segWidth - w.width) / 2,
+              y: py,
+              width: w.width,
+              fontSize,
+              tone: 0.88
+            });
+          } else {
+            // Very bottom sharp V-tip: place a tiny centered word so the tip comes to a razor point
+            const tiny = shortPhrases[phraseIndex % shortPhrases.length];
+            const tinyWidth = ctx.measureText(tiny).width;
+            if (segWidth >= tinyWidth * 0.45) {
+              items.push({
+                text: tiny,
+                x: seg.start + (segWidth - tinyWidth) / 2,
+                y: py,
+                width: tinyWidth,
+                fontSize,
+                tone: 0.92
+              });
+              phraseIndex++;
+            }
+          }
+        });
+      }
+    }
+
+    // ---------------------------------------------------------------------
+    //  BIRTHDAY CAKE, CANDLES, SPACE BAR & CONFETTI STATE MACHINE
+    // ---------------------------------------------------------------------
+    let state = 'assembling';
+    let spaceHeld = false;
+    let cakeRise = 0.0;
+    let blowProgress = 0.0;
+    let candlesLit = true;
+    let celebrateAlpha = 0.0;
+
+    let windParticles = [];
+    let smokeParticles = [];
+    let confetti = [];
+    const candleOffsets = [-64, -32, 0, 32, 64];
+
+    function resetExperience() {
+      stopMusic();
+      heartRevealStart = null;
+      state = 'assembling';
+      spaceHeld = false;
+      cakeRise = 0.0;
+      blowProgress = 0.0;
+      candlesLit = true;
+      celebrateAlpha = 0.0;
+      currentPhotoIdx = 0;
+      prevPhotoIdx = -1;
+      photoCrossfade = 1.0;
+      slideTimer = 0.0;
+      windParticles = [];
+      smokeParticles = [];
+      confetti = [];
+    }
+
+    replayBtn.addEventListener('click', resetExperience);
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        spaceHeld = true;
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        spaceHeld = false;
+      }
+    });
+
+    canvas.addEventListener('pointerdown', () => {
+      if (state === 'wish' || state === 'blowing' || state === 'release_prompt') {
+        spaceHeld = true;
+      }
+    });
+    window.addEventListener('pointerup', () => {
+      spaceHeld = false;
+    });
+
+    function spawnConfetti(count = 140) {
+      const palette = ['#ff5f7e', '#ffc857', '#6ee7b7', '#7dd3fc', '#d8b4fe', '#fda4af'];
+      for (let i = 0; i < count; i++) {
+        confetti.push({
+          x: Math.random() * (width - 60) + 30,
+          y: -Math.random() * height * 0.45 - 10,
+          vx: (Math.random() - 0.5) * 3.2,
+          vy: Math.random() * 2.8 + 2.0,
+          size: Math.random() * 5 + 6,
+          angle: Math.random() * Math.PI * 2,
+          spin: (Math.random() - 0.5) * 0.22,
+          color: palette[Math.floor(Math.random() * palette.length)]
+        });
+      }
+    }
+
+    function drawCoverPhoto(img, centerX, centerY, innerScale, alpha) {
+      if (!img || alpha <= 0) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      traceSharpHeartPath(ctx, centerX, centerY, innerScale);
+      ctx.clip();
+
+      const heartLeft = centerX - innerScale / 1.15;
+      const heartTop = centerY - innerScale * 0.85;
+      const heartW = innerScale * (2 / 1.15);
+      const heartH = innerScale * 2.21;
+
+      const imgRatio = img.naturalWidth / img.naturalHeight;
+      const boxRatio = heartW / heartH;
+
+      let drawW, drawH;
+      if (imgRatio > boxRatio) {
+        drawH = heartH;
+        drawW = heartH * imgRatio;
+      } else {
+        drawW = heartW;
+        drawH = heartW / imgRatio;
+      }
+
+      const drawX = heartLeft + (heartW - drawW) / 2;
+      const drawY = heartTop + (heartH - drawH) / 2;
+
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
+
+      const grad = ctx.createRadialGradient(
+        centerX, centerY + innerScale * 0.15, innerScale * 0.35,
+        centerX, centerY + innerScale * 0.15, innerScale * 1.15
+      );
+      grad.addColorStop(0, 'rgba(114, 17, 33, 0)');
+      grad.addColorStop(1, 'rgba(28, 3, 8, 0.72)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(heartLeft, heartTop, heartW, heartH);
+      ctx.restore();
+    }
+
+    function drawCakeAndPrompts(dt, timeSec) {
+      if (cakeRise <= 0.01) return;
+
+      const cx = width / 2;
+      const baseY = height - 64;
+      const ease = 1 - Math.pow(1 - cakeRise, 3);
+      const celebrateDrop = celebrateAlpha * 24;
+      const yBottom = baseY + (1 - ease) * 240 + celebrateDrop;
+
+      const plateW = 264, plateH = 12;
+      const tier1W = 210, tier1H = 46;
+      const tier2W = 156, tier2H = 38;
+
+      const yPlate = yBottom - plateH;
+      const yT1 = yPlate - tier1H;
+      const yT2 = yT1 - tier2H;
+
+      const halo = ctx.createRadialGradient(cx, yT1, 20, cx, yT1, 175);
+      halo.addColorStop(0, 'rgba(5, 1, 2, 0.90)');
+      halo.addColorStop(1, 'rgba(5, 1, 2, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(cx - 190, yT2 - 75, 380, 225);
+
+      ctx.fillStyle = '#dce1ef';
+      ctx.beginPath();
+      ctx.roundRect(cx - plateW / 2, yPlate, plateW, plateH, 6);
+      ctx.fill();
+
+      ctx.fillStyle = '#8b1e2f';
+      ctx.beginPath();
+      ctx.roundRect(cx - tier1W / 2, yT1, tier1W, tier1H, 9);
+      ctx.fill();
+
+      ctx.fillStyle = '#fff0f3';
+      ctx.beginPath();
+      ctx.roundRect(cx - tier1W / 2, yT1, tier1W, 13, [9, 9, 3, 3]);
+      ctx.fill();
+
+      for (let dx = -tier1W / 2 + 15; dx <= tier1W / 2 - 14; dx += 23) {
+        const drip = 7 + (Math.abs(dx) % 7);
+        ctx.beginPath();
+        ctx.roundRect(cx + dx - 4, yT1 + 9, 8, drip, 4);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = '#b11226';
+      ctx.beginPath();
+      ctx.roundRect(cx - tier2W / 2, yT2, tier2W, tier2H, 9);
+      ctx.fill();
+
+      ctx.fillStyle = '#fff7f9';
+      ctx.beginPath();
+      ctx.roundRect(cx - tier2W / 2, yT2, tier2W, 11, [9, 9, 3, 3]);
+      ctx.fill();
+
+      for (let dx = -tier2W / 2 + 13; dx <= tier2W / 2 - 12; dx += 21) {
+        const drip = 6 + (Math.abs(dx) % 6);
+        ctx.beginPath();
+        ctx.roundRect(cx + dx - 3.5, yT2 + 8, 7, drip, 3.5);
+        ctx.fill();
+      }
+
+      const candleH = 24, candleW = 7;
+      const windLean = blowProgress * 18;
+
+      candleOffsets.forEach((ox, idx) => {
+        const x = cx + ox;
+        const y = yT2 - candleH;
+
+        ctx.fillStyle = '#faf3e3';
+        ctx.beginPath();
+        ctx.roundRect(x - candleW / 2, y, candleW, candleH, 3);
+        ctx.fill();
+
+        ctx.strokeStyle = '#ff6b8b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x - 2.5, y + 6);
+        ctx.lineTo(x + 2.5, y + 10);
+        ctx.moveTo(x - 2.5, y + 15);
+        ctx.lineTo(x + 2.5, y + 19);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#2b2b30';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y - 5);
+        ctx.stroke();
+
+        if (candlesLit) {
+          const flickX = Math.sin(timeSec * 16 + idx * 1.7) * 2.1 + windLean;
+          const flickY = Math.cos(timeSec * 20 + idx * 2.3) * 1.6;
+          const fScale = Math.max(0.25, 1.0 - blowProgress * 0.72);
+
+          const fx = x + flickX * 0.55;
+          const fy = y - 12 + flickY + blowProgress * 4;
+
+          const glow = ctx.createRadialGradient(fx, fy, 1, fx, fy, 22 * fScale);
+          glow.addColorStop(0, 'rgba(255, 220, 110, 0.55)');
+          glow.addColorStop(1, 'rgba(255, 130, 20, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(fx, fy, 22 * fScale, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#ff9623';
+          ctx.beginPath();
+          ctx.moveTo(x, y - 5);
+          ctx.quadraticCurveTo(x - 5 * fScale, y - 11, x + flickX, y - 22 + flickY + blowProgress * 6);
+          ctx.quadraticCurveTo(x + 5 * fScale, y - 11, x, y - 5);
+          ctx.fill();
+
+          ctx.fillStyle = '#fff5b8';
+          ctx.beginPath();
+          ctx.moveTo(x, y - 6);
+          ctx.quadraticCurveTo(x - 2.4 * fScale, y - 10, x + flickX * 0.55, y - 16 + flickY);
+          ctx.quadraticCurveTo(x + 2.4 * fScale, y - 10, x, y - 6);
+          ctx.fill();
+        }
+      });
+
+      windParticles.forEach(w => {
+        ctx.strokeStyle = `rgba(210, 240, 255, ${w.life * 0.65})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(w.x, w.y);
+        ctx.lineTo(w.x + 38, w.y);
+        ctx.stroke();
+      });
+
+      smokeParticles.forEach(sm => {
+        ctx.fillStyle = `rgba(215, 220, 230, ${sm.life * 0.45})`;
+        ctx.beginPath();
+        ctx.arc(sm.x, sm.y, sm.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.textAlign = 'center';
+      if (state === 'wish' || state === 'blowing') {
+        ctx.font = '600 16px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillStyle = '#ffd996';
+        ctx.shadowColor = '#000';
+        ctx.shadowBlur = 8;
+        ctx.fillText(WISH_TEXT, cx, baseY + 20);
+
+        const barW = 240, barH = 8;
+        const bx = cx - barW / 2, by = baseY + 32;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.beginPath();
+        ctx.roundRect(bx, by, barW, barH, 4);
+        ctx.fill();
+
+        if (blowProgress > 0) {
+          ctx.fillStyle = '#ffbe5a';
+          ctx.beginPath();
+          ctx.roundRect(bx, by, barW * blowProgress, barH, 4);
+          ctx.fill();
+        }
+      } else if (state === 'release_prompt') {
+        const pulse = 0.75 + 0.25 * Math.sin(timeSec * 10);
+        ctx.font = '700 17px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillStyle = `rgba(255, 235, 130, ${pulse})`;
+        ctx.shadowColor = '#a41623';
+        ctx.shadowBlur = 12;
+        ctx.fillText(RELEASE_TEXT, cx, baseY + 26);
+      } else if (state === 'celebrate') {
+        ctx.save();
+        ctx.globalAlpha = celebrateAlpha;
+        const bannerSize = Math.max(24, Math.floor(Math.min(width, height) * 0.044));
+        ctx.font = `700 ${bannerSize}px Georgia, serif`;
+        ctx.shadowColor = '#b11226';
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = '#ffd2dc';
+        ctx.fillText(BIRTHDAY_BANNER, cx, 48);
+        ctx.restore();
+      }
+      ctx.shadowBlur = 0;
+    }
+
+    // ---------------------------------------------------------------------
+    //  MAIN ANIMATION LOOP
+    // ---------------------------------------------------------------------
+    let lastTime = null;
+
+    function render(now) {
+      if (!lastTime) lastTime = now;
+      if (!heartRevealStart) heartRevealStart = now;
+
+      const dt = Math.min(50, now - lastTime) / 1000;
+      lastTime = now;
+
+      const elapsedMs = now - heartRevealStart;
+      const totalHeartRevealMs = items.length * STAGGER_DELAY + FADE_DURATION;
+
+      if (state === 'assembling' && elapsedMs >= totalHeartRevealMs * 0.85) {
+        cakeRise = Math.min(1.0, cakeRise + dt * 1.4);
+        if (cakeRise >= 0.98) state = 'wish';
+      }
+
+      if (state === 'wish' || state === 'blowing') {
+        if (spaceHeld) {
+          state = 'blowing';
+          blowProgress = Math.min(1.0, blowProgress + dt / HOLD_SECONDS_TO_BLOW);
+
+          if (Math.random() < 0.7) {
+            const topY = (height - 64) - 125;
+            windParticles.push({
+              x: width / 2 - 160 + (Math.random() - 0.5) * 30,
+              y: topY + (Math.random() - 0.5) * 30,
+              vx: 280 + Math.random() * 140,
+              life: 1.0
+            });
+          }
+
+          if (blowProgress >= 1.0) {
+            candlesLit = false;
+            state = 'release_prompt';
+            const topY = (height - 64) - 125;
+            candleOffsets.forEach(ox => {
+              for (let k = 0; k < 7; k++) {
+                smokeParticles.push({
+                  x: width / 2 + ox + (Math.random() - 0.5) * 6,
+                  y: topY,
+                  vx: 14 + Math.random() * 26,
+                  vy: -30 - Math.random() * 25,
+                  r: 3 + Math.random() * 3,
+                  life: 1.0
+                });
+              }
+            });
+          }
+        } else {
+          blowProgress = Math.max(0.0, blowProgress - dt * 0.85);
+          if (blowProgress === 0) state = 'wish';
+        }
+      } else if (state === 'release_prompt') {
+        if (!spaceHeld) {
+          state = 'celebrate';
+          spawnConfetti(160);
+          startMusic();
+        }
+      } else if (state === 'celebrate') {
+        celebrateAlpha = Math.min(1.0, celebrateAlpha + dt * 0.9);
+        if (Math.random() < 0.25) spawnConfetti(2);
+
+        if (photos.length > 1) {
+          slideTimer += dt;
+          if (slideTimer >= PHOTO_SLIDE_SECONDS) advancePhoto();
+        }
+        if (photoCrossfade < 1.0) {
+          photoCrossfade = Math.min(1.0, photoCrossfade + dt * 1.1);
+        }
+      }
+
+      windParticles.forEach(w => { w.x += w.vx * dt; w.life -= dt * 2.2; });
+      windParticles = windParticles.filter(w => w.life > 0);
+
+      smokeParticles.forEach(sm => {
+        sm.x += sm.vx * dt;
+        sm.y += sm.vy * dt;
+        sm.r += dt * 7;
+        sm.life -= dt * 0.65;
+      });
+      smokeParticles = smokeParticles.filter(sm => sm.life > 0);
+
+      confetti.forEach(c => {
+        c.x += c.vx + Math.sin(c.angle) * 0.8;
+        c.y += c.vy;
+        c.angle += c.spin;
+      });
+      confetti = confetti.filter(c => c.y < height + 20);
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#050102';
+      ctx.fillRect(0, 0, width, height);
+
+      const scale = Math.min(width, height) * 0.40;
+      const centerX = width / 2;
+      const centerY = height / 2 - scale * 0.10;
+
+      let pulse = 1;
+      if (elapsedMs > totalHeartRevealMs) {
+        pulse = 1 + Math.sin((elapsedMs - totalHeartRevealMs) * 0.0025) * 0.015;
+      }
+
+      ctx.save();
+      ctx.translate(width / 2, height / 2);
+      ctx.scale(pulse, pulse);
+      ctx.translate(-width / 2, -height / 2);
+
+      // Subtle glowing wine-red outline to make the sharp heart silhouette unmistakable
+      const outlineAlpha = Math.min(0.45, (elapsedMs / Math.max(1, totalHeartRevealMs)) * 0.45);
+      if (outlineAlpha > 0.02) {
+        ctx.save();
+        ctx.globalAlpha = outlineAlpha;
+        traceSharpHeartPath(ctx, centerX, centerY, scale * 1.015);
+        ctx.strokeStyle = '#9e1427';
+        ctx.lineWidth = 1.6;
+        ctx.shadowColor = '#b11226';
+        ctx.shadowBlur = 14;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 1. Draw Justified Wine-Red Multilingual Heart
+      items.forEach((item, index) => {
+        const itemElapsed = elapsedMs - index * STAGGER_DELAY;
+        if (itemElapsed <= 0) return;
+
+        const rawProgress = Math.min(1, itemElapsed / FADE_DURATION);
+        const ease = 1 - Math.pow(1 - rawProgress, 3);
+        const dimForPhoto = photos.length > 0 ? (1 - celebrateAlpha * 0.72) : 1;
+
+        ctx.save();
+        ctx.globalAlpha = ease * dimForPhoto;
+
+        const wordCX = item.x + item.width / 2;
+        const wordCY = item.y - item.fontSize * 0.3;
+        const itemScale = 0.78 + 0.22 * ease;
+
+        ctx.translate(wordCX, wordCY);
+        ctx.scale(itemScale, itemScale);
+        ctx.translate(-wordCX, -wordCY);
+
+        ctx.font = `600 ${item.fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+
+        if (item.tone > 0.78) {
+          ctx.shadowColor = '#a41623';
+          ctx.shadowBlur = 10;
+          ctx.fillStyle = '#c4162c';
+        } else if (item.tone > 0.35) {
+          ctx.shadowColor = '#721121';
+          ctx.shadowBlur = 6;
+          ctx.fillStyle = '#941e31';
+        } else {
+          ctx.shadowColor = '#4a0812';
+          ctx.shadowBlur = 4;
+          ctx.fillStyle = '#751525';
+        }
+
+        ctx.fillText(item.text, item.x, item.y);
+        ctx.restore();
+      });
+
+      // 2. Draw Proportion-Preserved Multi-Photo Slideshow inside the Heart
+      if (photos.length > 0 && celebrateAlpha > 0) {
+        const innerScale = scale * 0.86;
+
+        if (prevPhotoIdx >= 0 && photoCrossfade < 1.0) {
+          drawCoverPhoto(photos[prevPhotoIdx], centerX, centerY, innerScale, celebrateAlpha * (1 - photoCrossfade));
+        }
+        drawCoverPhoto(photos[currentPhotoIdx], centerX, centerY, innerScale, celebrateAlpha * photoCrossfade);
+
+        ctx.save();
+        ctx.globalAlpha = celebrateAlpha * 0.92;
+        traceSharpHeartPath(ctx, centerX, centerY, innerScale);
+        ctx.strokeStyle = '#c4162c';
+        ctx.lineWidth = 2.5;
+        ctx.shadowColor = '#b11226';
+        ctx.shadowBlur = 16;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.restore();
+
+      // 3. Draw Birthday Cake, Candles, Wind, Smoke & Prompts
+      drawCakeAndPrompts(dt, now / 1000);
+
+      // 4. Draw Confetti
+      confetti.forEach(c => {
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.rotate(c.angle);
+        ctx.fillStyle = c.color;
+        ctx.fillRect(-c.size / 2, -c.size * 0.3, c.size, c.size * 0.6);
+        ctx.restore();
+      });
+
+      requestAnimationFrame(render);
+    }
+
+    window.addEventListener('resize', buildHeartLayout);
+    buildHeartLayout();
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
